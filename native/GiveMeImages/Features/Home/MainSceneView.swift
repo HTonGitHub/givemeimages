@@ -15,6 +15,7 @@ struct MainSceneView: View {
     @State private var starTrigger = 0
     @State private var showSettings = false
     @State private var edgeDrag: CGFloat = 0
+    @State private var homeToken = 0
     @FocusState private var fieldFocused: Bool
 
     private let morphDuration: Double = 0.4
@@ -128,21 +129,27 @@ struct MainSceneView: View {
             // 起始态：标题 / 预览卡 / 提示
             VStack(spacing: 12) {
                 titleLine
+                    .modifier(StaggeredAppear(index: 0))
                 previewBlock
+                    .modifier(StaggeredAppear(index: 1))
                 promptLine
+                    .modifier(StaggeredAppear(index: 2))
             }
             .frame(width: size.width - 48, height: max(0, fieldIdle.minY - 18), alignment: .bottom)
             .offset(x: 24)
             .opacity(idleAlpha)
             .allowsHitTesting(t < 0.35)
+            .id(homeToken)
 
             // 形变中的输入框
             fieldView(isActive: t > 0.5)
                 .frame(width: fieldFrame.width, height: fieldFrame.height)
                 .offset(x: fieldFrame.minX + edgeDrag, y: fieldFrame.minY)
+                .modifier(StaggeredAppear(index: 3))
 
             // 形变中的两个按钮
             buttonRow(pasteFrame: pasteFrame, startFrame: startFrame)
+                .modifier(StaggeredAppear(index: 4))
 
             // 设置入口
             settingsButton
@@ -348,6 +355,7 @@ struct MainSceneView: View {
             progress = target
         }
         if target == 0 {
+            homeToken += 1
             model.cancelCrawl()
             fieldFocused = false
         }
@@ -380,6 +388,23 @@ struct MainSceneView: View {
         guard t > start else { return 0 }
         let local = Double((t - start) / max(0.0001, 1 - start))
         return amount * CGFloat(sin(Double.pi * min(1, local)))
+    }
+}
+
+/// 逐项错位淡入：对应 Android 端 LayoutTransition.CHANGE_APPEARING（12dp 位移 / 320ms 时长，逐项错开）。
+struct StaggeredAppear: ViewModifier {
+    let index: Int
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 12)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.32).delay(Double(index) * 0.045)) {
+                    shown = true
+                }
+            }
     }
 }
 

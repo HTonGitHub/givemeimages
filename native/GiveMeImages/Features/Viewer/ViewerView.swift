@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 大图页：左右翻页 + 双指缩放 + 拖动。
+/// 大图页：左右翻页 + 双指缩放 + 放大后拖动（带惯性）+ 双击放大 + 单击收起控件。
 struct ViewerView: View {
     let items: [ImageItem]
     @Environment(\.dismiss) private var dismiss
@@ -17,9 +17,12 @@ struct ViewerView: View {
         ZStack {
             TabView(selection: $index) {
                 ForEach(items) { item in
-                    ZoomableImage(url: item.url)
-                        .tag(item.id)
-                        .onTapGesture { chromeVisible.toggle() }
+                    ZoomableImage(url: item.url) {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            chromeVisible.toggle()
+                        }
+                    }
+                    .tag(item.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -59,11 +62,13 @@ struct ViewerView: View {
 
 private struct ZoomableImage: View {
     let url: String
+    var onSingleTap: () -> Void
 
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
+    @State private var viewSize: CGSize = .zero
 
     var body: some View {
         GeometryReader { proxy in
@@ -74,7 +79,15 @@ private struct ZoomableImage: View {
             )
             .scaleEffect(scale)
             .offset(offset)
-            .gesture(magnification.simultaneously(with: pan))
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .contentShape(Rectangle())
+            // 未放大时不接管拖动，否则会把 TabView 的横向翻页手势吃掉
+            .gesture(pan, including: scale > 1.01 ? .all : .subviews)
+            .simultaneousGesture(magnification)
+            .onTapGesture(count: 2) { toggleZoom() }
+            .onTapGesture { onSingleTap() }
+            .onAppear { viewSize = proxy.size }
+            .onChange(of: proxy.size) { viewSize = $0 }
         }
     }
 
@@ -82,6 +95,13 @@ private struct ZoomableImage: View {
         MagnificationGesture()
             .onChanged { value in
                 scale = min(max(lastScale * value, 1), 5)
+                if scale <= 1 {
+                    offset = .zero
+                    lastOffset = .zero
+                } else {
+                    offset = clamp(offset)
+                    lastOffset = clamp(offset)
+                }
             }
             .onEnded { _ in
                 lastScale = scale
@@ -100,14 +120,53 @@ private struct ZoomableImage: View {
         DragGesture()
             .onChanged { value in
                 guard scale > 1.01 else { return }
-                offset = CGSize(
-                    width: lastOffset.width + value.translation.width,
-                    height: lastOffset.height + value.translation.height
+                offset = clamp(
+                    CGSize(
+                        width: lastOffset.width + value.translation.width,
+                        height: lastOffset.height + value.translation.height
+                    )
                 )
             }
-            .onEnded { _ in
+            .onEnded { value in
                 guard scale > 1.01 else { return }
-                lastOffset = offset
+                // 松手后按预测位移做惯性滑动，并回弹到边界内
+                let predicted = clamp(
+                    CGSize(
+                        width: lastOffset.width + value.predictedEndTranslation.width,
+                        height: lastOffset.height + value.predictedEndTranslation.height
+                    )
+                )
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) {
+                    offset = predicted
+                }
+                lastOffset = predicted
             }
+    }
+
+    private func toggleZoom() {
+        if scale > 1.01 {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                scale = 1
+                lastScale = 1
+                offset = .zero
+                lastOffset = .zero
+            }
+        } else {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                scale = 2.4
+                lastScale = 2.4
+            }
+        }
+    }
+
+    /// 把位移限制在放大后可移动的范围内，避免拖出黑边。
+    private func clamp(_ value: CGSize) -> CGSize {
+        guard viewSize.width > 0, viewSize.height > 0 else { return value }
+        let maxX = max(0, (viewSize.width * scale - viewSize.width) / 2)
+        let maxY = max(0, (viewSize.height * scale - viewSize.height) / 2)
+        return CGSize(
+            width: min(maxX, max(-maxX, value.width)),
+            height: min(maxY, max(-maxY, value.height))
+        )
     }
 }
