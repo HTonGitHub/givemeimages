@@ -16,9 +16,9 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.givemeimages.app",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
-        "CFBundleDisplayName": "给我图",
+        "CFBundleDisplayName": "给我图！",
         "NSPhotoLibraryAddUsageDescription": "保存采集到的图片到你的相册",
         "NSPhotoLibraryUsageDescription": "选择一张图片作为应用背景",
         "UIViewControllerBasedStatusBarAppearance": true,
@@ -28,7 +28,7 @@
     "android": {
       "package": "com.givemeimages.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
