@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "GiveMeImages",
+    "slug": "givemeimages",
+    "scheme": "givemeimages",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#303030"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.givemeimages.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "CFBundleDisplayName": "给我图",
+        "NSPhotoLibraryAddUsageDescription": "保存采集到的图片到你的相册",
+        "NSPhotoLibraryUsageDescription": "选择一张图片作为应用背景",
+        "UIViewControllerBasedStatusBarAppearance": true,
+        "UIRequiresFullScreen": true
+      }
+    },
+    "android": {
+      "package": "com.givemeimages.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "选择一张图片作为应用背景"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "保存采集到的图片到你的相册",
+          "savePhotosPermission": "保存采集到的图片到你的相册",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
+    ]
+  }
+}
