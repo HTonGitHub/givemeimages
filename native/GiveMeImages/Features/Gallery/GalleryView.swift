@@ -40,10 +40,7 @@ struct GalleryView: View {
     private let columns = 2
 
     var body: some View {
-        ZStack {
-            AppBackground()
-
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
                 if !embedded {
                     header
                 }
@@ -80,7 +77,7 @@ struct GalleryView: View {
 
                 bottomBar
             }
-        }
+        .background(AppBackground())
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .onAppear {
@@ -142,7 +139,7 @@ struct GalleryView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            Text("已选 \(selected.count) 张")
+            Text("已选 \(selected.count)/\(items.count)")
                 .font(.system(size: 13))
                 .foregroundStyle(theme.textSecondary)
 

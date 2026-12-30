@@ -15,8 +15,6 @@ struct ViewerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-
             TabView(selection: $index) {
                 ForEach(items) { item in
                     ZoomableImage(url: item.url)
@@ -54,6 +52,7 @@ struct ViewerView: View {
                 .transition(.opacity)
             }
         }
+        .background(Color.black.ignoresSafeArea())
         .statusBarHidden(!chromeVisible)
     }
 }

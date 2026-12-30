@@ -26,10 +26,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ZStack {
-            AppBackground()
-
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
                 header
 
                 ScrollView(showsIndicators: false) {
@@ -45,7 +42,7 @@ struct SettingsView: View {
                     .padding(.bottom, 24)
                 }
             }
-        }
+        .background(AppBackground())
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .onChange(of: pickerItem) { item in
