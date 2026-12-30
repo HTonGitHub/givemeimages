@@ -4,6 +4,9 @@ import Combine
 /// 图片页：瀑布流、多选、复选框拖动连选、到底自动滚动、保存到相册。
 struct GalleryView: View {
     let items: [ImageItem]
+    /// 嵌入主场景时不再自带头部，底部条需要额外避开小白条
+    var embedded: Bool = false
+    var bottomInset: CGFloat = 0
 
     @EnvironmentObject private var prefs: Prefs
     @Environment(\.theme) private var theme
@@ -41,7 +44,9 @@ struct GalleryView: View {
             AppBackground()
 
             VStack(spacing: 0) {
-                header
+                if !embedded {
+                    header
+                }
 
                 GeometryReader { proxy in
                     let layout = makeLayout(width: proxy.size.width)
@@ -163,7 +168,8 @@ struct GalleryView: View {
             .disabled(selected.isEmpty || isSaving)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 10 + bottomInset)
     }
 
     // MARK: - 内容
