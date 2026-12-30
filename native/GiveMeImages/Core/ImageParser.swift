@@ -338,6 +338,24 @@ enum ImageParser {
     }
     // MARK: - 诊断
 
+    struct PageStats {
+        let pictureHits: Int
+        let hasNoencode: Bool
+        let imgTags: Int
+        let cdnHits: Int
+        let watermarkHits: Int
+    }
+
+    static func stats(html: String) -> PageStats {
+        PageStats(
+            pictureHits: occurrences(of: "picture_page_info_list", in: html),
+            hasNoencode: contentNoencodePattern.firstGroups(html) != nil,
+            imgTags: imgTag.allMatches(html).count,
+            cdnHits: cdnUrlPattern.allMatches(html).count,
+            watermarkHits: watermarkCdnPattern.allMatches(html).count
+        )
+    }
+
     /// 采集为空时给出页面结构摘要，用于区分“被风控”与“结构没覆盖”。
     static func diagnose(html: String, baseURL: String) -> String {
         let sizeMB = String(format: "%.1f", Double(html.utf8.count) / 1_048_576)
@@ -346,15 +364,11 @@ enum ImageParser {
         if lower.contains("环境异常") || lower.contains("请输入验证码") { flags.append("疑似风控页") }
         if lower.contains("该内容已被发布者删除") { flags.append("内容已删除") }
         if lower.contains("参数错误") && html.count < 20_000 { flags.append("参数错误页") }
-        let pictureHits = occurrences(of: "picture_page_info_list", in: html)
-        let cdnHits = cdnUrlPattern.allMatches(html).count
-        let imgHits = imgTag.allMatches(html).count
-        let hasNoencode = contentNoencodePattern.firstGroups(html) != nil
-        let watermarkHits = watermarkCdnPattern.allMatches(html).count
+        let s = stats(html: html)
         let candidates = extract(html: html, baseURL: baseURL, filterSmall: false, minImageSize: 0)
         var lines: [String] = []
-        lines.append("页面 \(sizeMB)MB｜图集标记 \(pictureHits)｜干净HTML \(hasNoencode ? "有" : "无")")
-        lines.append("img标签 \(imgHits)｜cdn_url \(cdnHits)｜水印块 \(watermarkHits)｜候选 \(candidates.count)")
+        lines.append("页面 \(sizeMB)MB｜图集标记 \(s.pictureHits)｜干净HTML \(s.hasNoencode ? "有" : "无")")
+        lines.append("img标签 \(s.imgTags)｜cdn_url \(s.cdnHits)｜水印块 \(s.watermarkHits)｜候选 \(candidates.count)")
         if !flags.isEmpty { lines.append("提示：" + flags.joined(separator: "、")) }
         for item in candidates.prefix(2) {
             lines.append("样例：" + String(item.prefix(90)))

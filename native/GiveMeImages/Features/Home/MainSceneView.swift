@@ -23,6 +23,7 @@ struct MainSceneView: View {
     var body: some View {
         GeometryReader { proxy in
             scene(size: proxy.size)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 .background(AppBackground())
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -165,7 +166,8 @@ struct MainSceneView: View {
                     .opacity(idleAlpha)
             }
         }
-        .highPriorityGesture(verticalSwipe, including: t < 0.5 ? .all : .subviews)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .simultaneousGesture(verticalSwipe)
         .overlay(alignment: .topLeading) {
             if t > 0.99 {
                 Color.clear
@@ -311,15 +313,13 @@ struct MainSceneView: View {
     // MARK: - 手势
 
     private var verticalSwipe: some Gesture {
-        DragGesture(minimumDistance: 24)
+        DragGesture(minimumDistance: 20)
             .onEnded { value in
+                guard progress < 0.5 else { return }
                 guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                if value.translation.height < -70, progress < 0.5,
-                   !model.items.isEmpty || model.isCollecting {
-                    setScene(1)
-                } else if value.translation.height > 70, progress > 0.5 {
-                    setScene(0)
-                }
+                guard value.translation.height < -60 else { return }
+                guard !model.items.isEmpty || model.isCollecting else { return }
+                setScene(1)
             }
     }
 

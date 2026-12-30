@@ -10,6 +10,8 @@ struct SettingsView: View {
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var backgroundError: String?
+    @State private var showDiagnostics = false
+    @ObservedObject private var diagnostics = DiagnosticsStore.shared
 
     private var colorSlots: [UInt32] {
         var hexes: [UInt32] = []
@@ -35,6 +37,7 @@ struct SettingsView: View {
                         colorCard
                         backgroundCard
                         filterCard
+                        diagnosticsCard
                         aboutCard
                     }
                     .padding(.horizontal, 16)
@@ -48,6 +51,33 @@ struct SettingsView: View {
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task { await applyBackground(from: item) }
+        }
+        .sheet(isPresented: $showDiagnostics) {
+            diagnosticsSheet
+        }
+    }
+
+    private var diagnosticsSheet: some View {
+        NavigationView {
+            ScrollView {
+                Text(diagnostics.exportText)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+            .background(theme.background.ignoresSafeArea())
+            .navigationTitle("采集日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("关闭") { showDiagnostics = false }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("复制") { diagnostics.copyToPasteboard() }
+                }
+            }
         }
     }
 
@@ -204,6 +234,40 @@ struct SettingsView: View {
             Text("关闭自动识别后，点“粘贴”仍可手动带入剪贴板内容。")
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private var diagnosticsCard: some View {
+        card {
+            Text("采集自查")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+            Text("解析失败时把这里的记录发给我，能直接定位是风控页、结构未覆盖还是请求失败。")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+            HStack(spacing: 10) {
+                Button {
+                    showDiagnostics = true
+                } label: {
+                    Text("查看日志（\(diagnostics.logs.count)）")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(theme.accentSoft))
+                }
+                Button {
+                    diagnostics.copyToPasteboard()
+                } label: {
+                    Text("复制全部")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(theme.accentSoft))
+                }
+                .disabled(diagnostics.logs.isEmpty)
+            }
         }
     }
 

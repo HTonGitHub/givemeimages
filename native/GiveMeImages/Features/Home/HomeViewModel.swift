@@ -112,27 +112,65 @@ final class HomeViewModel: ObservableObject {
         let filterSmall = Prefs.shared.filterSmall
         let minImageSize = Prefs.shared.minImageSize
         let filterGif = Prefs.shared.filterGif
+        let input = linkText
 
         crawlTask = Task { [weak self] in
+            var log = CrawlLog(input: input, requestURL: url)
             do {
-                let html = try await HttpClient.text(from: url)
-                guard !Task.isCancelled else { return }
-                // 公众号页面常有数 MB，正则解析必须离开主线程，否则首页动画会卡住
-                let parsed = await Task.detached(priority: .userInitiated) {
-                    () -> (urls: [String], diagnostic: String) in
-                    let urls = ImageParser.extract(
-                        html: html,
-                        baseURL: url,
+                let first = try await HttpClient.fetch(url)
+                log.finalURL = first.finalURL
+                log.status = first.status
+                log.contentType = first.contentType
+                log.bytes = first.bytes
+
+                var outcome = await Self.parseOffMain(
+                    first.text,
+                    base: first.finalURL,
+                    filterSmall: filterSmall,
+                    minImageSize: minImageSize
+                )
+
+                // 短链 / 重定向后拿到的是中间页时，用最终地址再请求一次
+                if outcome.urls.isEmpty, first.finalURL != url,
+                   let second = try? await HttpClient.fetch(first.finalURL) {
+                    let retry = await Self.parseOffMain(
+                        second.text,
+                        base: second.finalURL,
                         filterSmall: filterSmall,
                         minImageSize: minImageSize
                     )
-                    let diagnostic = urls.isEmpty ? ImageParser.diagnose(html: html, baseURL: url) : ""
-                    return (urls, diagnostic)
-                }.value
+                    if !retry.urls.isEmpty {
+                        outcome = retry
+                        outcome.branch += "（重定向重试命中）"
+                        log.finalURL = second.finalURL
+                        log.bytes = second.bytes
+                    }
+                }
+
+                // 有些短链返回的是 JS / meta refresh 跳转页，HTTP 层跟不到
+                if outcome.urls.isEmpty,
+                   let target = Self.redirectTarget(in: first.text),
+                   target != first.finalURL,
+                   let hop = try? await HttpClient.fetch(target) {
+                    let jumped = await Self.parseOffMain(
+                        hop.text,
+                        base: hop.finalURL,
+                        filterSmall: filterSmall,
+                        minImageSize: minImageSize
+                    )
+                    if !jumped.urls.isEmpty {
+                        outcome = jumped
+                        outcome.branch += "（跳转页命中）"
+                        log.finalURL = hop.finalURL
+                        log.bytes = hop.bytes
+                    }
+                }
+
                 guard !Task.isCancelled, let self else { return }
+
                 var seen = Set<String>()
                 var collected: [ImageItem] = []
-                for imageURL in parsed.urls {
+                for imageURL in outcome.urls {
                     let format: String
                     if let groups = Self.formatPattern.firstGroups(imageURL), groups.count > 1 {
                         format = groups[1].lowercased()
@@ -144,9 +182,19 @@ final class HomeViewModel: ObservableObject {
                     guard seen.insert(imageURL).inserted else { continue }
                     collected.append(ImageItem(id: collected.count, url: imageURL, aspect: nil))
                 }
+
+                log.branch = outcome.branch
+                log.pictureHits = outcome.stats.pictureHits
+                log.hasNoencode = outcome.stats.hasNoencode
+                log.imgTags = outcome.stats.imgTags
+                log.cdnHits = outcome.stats.cdnHits
+                log.candidates = outcome.urls.count
+                log.samples = Array(outcome.urls.prefix(3))
+                DiagnosticsStore.shared.add(log)
+
                 self.isCollecting = false
                 if collected.isEmpty {
-                    self.statusMessage = "未采集到无水印原图\n" + parsed.diagnostic
+                    self.statusMessage = "未采集到无水印原图\n" + outcome.diagnostic
                 } else {
                     self.items = collected
                     self.statusMessage = "收集到了 \(collected.count) 张图片！"
@@ -155,11 +203,50 @@ final class HomeViewModel: ObservableObject {
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
+                log.branch = "请求失败"
+                log.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                DiagnosticsStore.shared.add(log)
                 self.isCollecting = false
-                let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                self.statusMessage = "收集失败：" + reason
+                self.statusMessage = "收集失败：" + (log.error ?? "")
             }
         }
+    }
+
+    /// 解析在后台线程完成：页面常有数 MB，正则不能跑在主线程。
+    nonisolated private static func parseOffMain(
+        _ html: String,
+        base: String,
+        filterSmall: Bool,
+        minImageSize: Int
+    ) async -> ParseOutcome {
+        await Task.detached(priority: .userInitiated) {
+            let urls = ImageParser.extract(
+                html: html,
+                baseURL: base,
+                filterSmall: filterSmall,
+                minImageSize: minImageSize
+            )
+            let stats = ImageParser.stats(html: html)
+            let lowerBase = base.lowercased()
+            let branch: String
+            if lowerBase.contains("xiaohongshu") || lowerBase.contains("xhslink") {
+                branch = urls.isEmpty ? "小红书未命中" : "小红书原图"
+            } else if stats.pictureHits > 0 && !urls.isEmpty {
+                branch = "贴图号图集"
+            } else if stats.hasNoencode && !urls.isEmpty {
+                branch = "干净HTML"
+            } else if !urls.isEmpty {
+                branch = "兜底HTML"
+            } else {
+                branch = "未命中"
+            }
+            return ParseOutcome(
+                urls: urls,
+                branch: branch,
+                stats: stats,
+                diagnostic: urls.isEmpty ? ImageParser.diagnose(html: html, baseURL: base) : ""
+            )
+        }.value
     }
 
     func cancelCrawl() {
@@ -167,4 +254,27 @@ final class HomeViewModel: ObservableObject {
         crawlTask = nil
         isCollecting = false
     }
+
+    /// 从 meta refresh 或 location 跳转里取出真实地址（HTTP 层跟不到这种跳转）。
+    nonisolated private static func redirectTarget(in html: String) -> String? {
+        let patterns = [
+            #"<meta[^>]+http-equiv\s*=\s*[\"']?refresh[\"']?[^>]*content\s*=\s*[\"'][^\"']*url\s*=\s*([^\"'>\s]+)"#,
+            #"location\.(?:replace|assign|href)\s*=?\s*\(?\s*[\"']([^\"']+)[\"']"#
+        ]
+        for pattern in patterns {
+            if let groups = RegexPattern(pattern).firstGroups(html), groups.count > 1 {
+                let value = groups[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty, value.hasPrefix("http") { return value }
+            }
+        }
+        return nil
+    }
+}
+
+/// 一次解析结果的摘要，供采集流程与自查日志共用。
+struct ParseOutcome {
+    var urls: [String]
+    var branch: String
+    var stats: ImageParser.PageStats
+    var diagnostic: String
 }

@@ -46,6 +46,35 @@ enum HttpClient {
         decode(try await data(from: urlString, referer: referer))
     }
 
+    /// 带完整元信息的请求：用于自查日志（最终地址、状态码、类型、字节数）。
+    struct FetchResult {
+        let text: String
+        let finalURL: String
+        let status: Int
+        let contentType: String?
+        let bytes: Int
+    }
+
+    static func fetch(_ urlString: String, referer: String? = nil) async throws -> FetchResult {
+        guard let url = URL(string: urlString) else { throw CrawlError.invalidURL }
+        var request = URLRequest(url: url)
+        request.setValue(isXiaohongshu(urlString) ? uaMobile : uaDesktop, forHTTPHeaderField: "User-Agent")
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
+        let (data, response) = try await session.data(for: request)
+        let http = response as? HTTPURLResponse
+        if let http, !(200...299).contains(http.statusCode) {
+            throw CrawlError.http(http.statusCode)
+        }
+        return FetchResult(
+            text: decode(data),
+            finalURL: response.url?.absoluteString ?? urlString,
+            status: http?.statusCode ?? 200,
+            contentType: http?.value(forHTTPHeaderField: "Content-Type"),
+            bytes: data.count
+        )
+    }
+
     static func imageData(_ urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else { throw CrawlError.invalidURL }
         var request = URLRequest(url: url)
