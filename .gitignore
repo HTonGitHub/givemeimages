@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# native iOS build output (XcodeGen 生成)
+native/build/
+native/*.xcodeproj
+native/Payload/
+Payload/
+*.ipa

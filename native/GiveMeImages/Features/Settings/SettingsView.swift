@@ -1,0 +1,301 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+
+struct SettingsView: View {
+    @EnvironmentObject private var prefs: Prefs
+    @EnvironmentObject private var backgrounds: BackgroundStore
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var backgroundError: String?
+
+    private var colorSlots: [UInt32] {
+        var hexes: [UInt32] = []
+        var seen = Set<UInt32>()
+        for color in prefs.recentThemeColors where !seen.contains(color) {
+            hexes.append(color)
+            seen.insert(color)
+        }
+        for accent in ThemeCatalog.accents.prefix(11) where !seen.contains(accent.hex) {
+            hexes.append(accent.hex)
+            seen.insert(accent.hex)
+        }
+        return Array(hexes.prefix(11))
+    }
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+
+            VStack(spacing: 0) {
+                header
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        nightCard
+                        colorCard
+                        backgroundCard
+                        filterCard
+                        aboutCard
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 24)
+                }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .onChange(of: pickerItem) { item in
+            guard let item else { return }
+            Task { await applyBackground(from: item) }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                    .frame(width: 40, height: 40)
+            }
+
+            Text("设置")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(theme.textPrimary)
+
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var nightCard: some View {
+        card {
+            row(title: "夜间模式") {
+                Toggle("", isOn: $prefs.nightMode)
+                    .labelsHidden()
+                    .tint(theme.accent)
+            }
+            Text("iOS 上切换即时生效，无需重启。")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private var colorCard: some View {
+        card {
+            Text("主题色")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 6), spacing: 14) {
+                ForEach(colorSlots, id: \.self) { hex in
+                    dot(hex: hex)
+                }
+                ColorPicker("", selection: customColorBinding, supportsOpacity: false)
+                    .labelsHidden()
+                    .frame(width: 34, height: 34)
+                    .accessibilityLabel("自定义主题色")
+            }
+
+            Text("最近使用的颜色排在最前，最多 11 个；后面的颜色会被逐个顶掉。")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private func dot(hex: UInt32) -> some View {
+        let isActive = prefs.accentColor == hex
+        return Button {
+            selectColor(hex)
+        } label: {
+            Circle()
+                .fill(Color(rgb: hex))
+                .frame(width: 34, height: 34)
+                .overlay {
+                    Circle()
+                        .stroke(isActive ? theme.textPrimary : Color.black.opacity(0.08), lineWidth: isActive ? 2 : 1)
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var backgroundCard: some View {
+        card {
+            Text("自定义背景")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+
+            Text("按手机屏幕比例居中缩放裁剪")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+
+            HStack(spacing: 12) {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Text("选择图片")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 16)
+                        .frame(height: 38)
+                        .background(Capsule().fill(theme.accentSoft))
+                }
+
+                Button {
+                    backgrounds.clear()
+                    prefs.backgroundEnabled = false
+                } label: {
+                    Text("回到默认")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 38)
+                        .background(Capsule().fill(theme.divider))
+                }
+            }
+
+            HStack(spacing: 12) {
+                Text("背景透明度")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                Slider(value: backgroundMaskBinding, in: 10...90, step: 1)
+                    .tint(theme.accent)
+                Text("\(prefs.backgroundMask)%")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(width: 42, alignment: .trailing)
+            }
+            .disabled(!prefs.backgroundEnabled)
+
+            Toggle(isOn: $prefs.backgroundEnabled) {
+                Text("启用自定义背景")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .tint(theme.accent)
+
+            if let backgroundError {
+                Text(backgroundError)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(rgb: 0xE5484D))
+            }
+        }
+    }
+
+    private var filterCard: some View {
+        card {
+            row(title: "过滤 GIF 动图") {
+                Toggle("", isOn: $prefs.filterGif)
+                    .labelsHidden()
+                    .tint(theme.accent)
+            }
+            row(title: "过滤小图（头像/Logo/二维码）") {
+                Toggle("", isOn: $prefs.filterSmall)
+                    .labelsHidden()
+                    .tint(theme.accent)
+            }
+            row(title: "自动识别剪贴板中的新链接") {
+                Toggle("", isOn: $prefs.autoCrawlFromClipboard)
+                    .labelsHidden()
+                    .tint(theme.accent)
+            }
+            Text("关闭自动识别后，点“粘贴”仍可手动带入剪贴板内容。")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private var aboutCard: some View {
+        card {
+            Text("关于")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+            Text("这一版先做给老婆试用，存图万岁！")
+                .font(.system(size: 12))
+                .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(theme.surface)
+            )
+    }
+
+    private func row<Content: View>(title: String, @ViewBuilder trailing: () -> Content) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 14))
+                .foregroundStyle(theme.textPrimary)
+            Spacer()
+            trailing()
+        }
+    }
+
+    private var backgroundMaskBinding: Binding<Double> {
+        Binding(
+            get: { Double(prefs.backgroundMask) },
+            set: { prefs.backgroundMask = Int($0.rounded()) }
+        )
+    }
+
+    private var customColorBinding: Binding<Color> {
+        Binding(
+            get: { Color(rgb: prefs.accentColor) },
+            set: { newValue in
+                guard let hex = newValue.rgbHex else { return }
+                prefs.customThemeColor = hex
+                prefs.addRecentThemeColor(hex)
+            }
+        )
+    }
+
+    private func selectColor(_ hex: UInt32) {
+        if let index = ThemeCatalog.accents.firstIndex(where: { $0.hex == hex }) {
+            prefs.customThemeColor = nil
+            prefs.themeColorIndex = index
+        } else {
+            prefs.customThemeColor = hex
+        }
+        prefs.addRecentThemeColor(hex)
+    }
+
+    private func applyBackground(from item: PhotosPickerItem) async {
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: data) else {
+            backgroundError = "图片读取失败，请换一张试试"
+            return
+        }
+        let screen = UIScreen.main.bounds.size
+        let cropped = image.centerCropped(to: screen)
+        backgrounds.save(cropped)
+        prefs.backgroundEnabled = true
+        backgroundError = nil
+    }
+}
+
+extension UIImage {
+    /// 按目标比例居中缩放裁剪。
+    func centerCropped(to size: CGSize) -> UIImage {
+        guard size.width > 0, size.height > 0 else { return self }
+        let scale = max(size.width / self.size.width, size.height / self.size.height)
+        let drawSize = CGSize(width: self.size.width * scale, height: self.size.height * scale)
+        let origin = CGPoint(
+            x: (size.width - drawSize.width) / 2,
+            y: (size.height - drawSize.height) / 2
+        )
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { _ in
+            draw(in: CGRect(origin: origin, size: drawSize))
+        }
+    }
+}
