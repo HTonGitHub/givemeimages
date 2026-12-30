@@ -13,6 +13,7 @@ import { AppBackground } from '../components/AppBackground';
 import { LinkPreviewCard } from '../components/LinkPreviewCard';
 import { StarBurst } from '../components/StarBurst';
 import { usePrefs } from '../prefs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HomeModel } from '../useHomeModel';
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
 
 export function HomeScreen({ model, backgroundUri, onOpenSettings, onOpenGallery }: Props) {
   const { theme } = usePrefs();
+  const insets = useSafeAreaInsets();
   const [starTrigger, setStarTrigger] = useState(0);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
@@ -38,7 +40,10 @@ export function HomeScreen({ model, backgroundUri, onOpenSettings, onOpenGallery
       <AppBackground backgroundUri={backgroundUri} />
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

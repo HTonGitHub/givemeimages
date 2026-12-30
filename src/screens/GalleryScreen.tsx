@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBackground } from '../components/AppBackground';
 import { RemoteImage } from '../components/RemoteImage';
 import { buildWaterfall, type WaterfallCell } from '../core/waterfall';
@@ -70,6 +71,7 @@ function makeDragState(): DragState {
 
 export function GalleryScreen({ items, backgroundUri, onBack, onOpenViewer }: Props) {
   const { theme } = usePrefs();
+  const insets = useSafeAreaInsets();
 
   const [aspects, setAspects] = useState<number[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -378,7 +380,7 @@ export function GalleryScreen({ items, backgroundUri, onBack, onOpenViewer }: Pr
     <View style={styles.root}>
       <AppBackground backgroundUri={backgroundUri} />
 
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
         <Pressable onPress={onBack} hitSlop={10} style={styles.backButton}>
           <Text style={[styles.backIcon, { color: theme.textPrimary }]}>‹</Text>
         </Pressable>
@@ -444,7 +446,7 @@ export function GalleryScreen({ items, backgroundUri, onBack, onOpenViewer }: Pr
         </View>
       </ScrollView>
 
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
         <Text style={[styles.bottomCount, { color: theme.textSecondary }]}>
           已选 {selected.size} 张
         </Text>

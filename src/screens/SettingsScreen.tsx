@@ -9,6 +9,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBackground } from '../components/AppBackground';
 import { ColorPickerModal } from '../components/ColorPickerModal';
 import { buildColorSlots, hexToCss } from '../core/theme';
@@ -23,6 +24,7 @@ type Props = {
 
 export function SettingsScreen({ backgroundUri, onBack, onPickBackground, onClearBackground }: Props) {
   const { prefs, theme, update, addRecentThemeColor, accentColor } = usePrefs();
+  const insets = useSafeAreaInsets();
   const [pickerVisible, setPickerVisible] = useState(false);
 
   const slots = useMemo(
@@ -44,7 +46,7 @@ export function SettingsScreen({ backgroundUri, onBack, onPickBackground, onClea
     <View style={styles.root}>
       <AppBackground backgroundUri={backgroundUri} />
 
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
         <Pressable onPress={onBack} hitSlop={10} style={styles.backButton}>
           <Text style={[styles.backIcon, { color: theme.textPrimary }]}>‹</Text>
         </Pressable>
@@ -52,7 +54,7 @@ export function SettingsScreen({ backgroundUri, onBack, onPickBackground, onClea
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
         showsVerticalScrollIndicator={false}
       >
         <Card>

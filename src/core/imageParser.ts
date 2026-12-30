@@ -101,13 +101,13 @@ function extractPictureCdnUrls(html: string, filterSmall: boolean, minImageSize:
   const result: string[] = [];
   for (const object of scanObjects(content, "'")) {
     const groups = firstGroups(object, CDN_URL);
-    if (!groups || groups.length < 3) continue;
+    if (!groups || groups.length < 2) continue;
     const widthGroups = firstGroups(object, PICTURE_WIDTH);
     const heightGroups = firstGroups(object, PICTURE_HEIGHT);
-    const width = widthGroups && widthGroups.length > 2 ? Number(widthGroups[2]) : 0;
-    const height = heightGroups && heightGroups.length > 2 ? Number(heightGroups[2]) : 0;
+    const width = widthGroups && widthGroups.length > 1 ? Number(widthGroups[1]) : 0;
+    const height = heightGroups && heightGroups.length > 1 ? Number(heightGroups[1]) : 0;
     if (!isTooSmall(width, height, filterSmall, minImageSize)) {
-      result.push(groups[2]);
+      result.push(groups[1]);
     }
   }
   return result;
@@ -215,6 +215,8 @@ export function extractImages(html: string, baseURL: string, options: ExtractOpt
     ) {
       return;
     }
+    // 微信自身的 UI 素材（空白占位图等），不是正文图片
+    if (/^https?:\/\/res\.wx\.qq\.com/i.test(normalized)) return;
     const url = stripWatermarkParams(normalized);
     if (isMatch(url, VIDEO_CDN)) return;
     const key = imageKey(url);

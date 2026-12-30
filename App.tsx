@@ -11,6 +11,7 @@ import { GalleryScreen } from './src/screens/GalleryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { ViewerScreen } from './src/screens/ViewerScreen';
+import { SwipeBackContainer } from './src/components/SwipeBackContainer';
 import { useHomeModel } from './src/useHomeModel';
 
 export default function App() {
@@ -106,29 +107,43 @@ function Root() {
 
       {screen === 'settings' ? (
         <ScreenOverlay>
-          <SettingsScreen
-            backgroundUri={backgroundUri}
+          <SwipeBackContainer
             onBack={() => {
               setScreen('home');
               void model.checkClipboard();
             }}
-            onPickBackground={() => void pickBackground()}
-            onClearBackground={clearCustomBackground}
-          />
+          >
+            <SettingsScreen
+              backgroundUri={backgroundUri}
+              onBack={() => {
+                setScreen('home');
+                void model.checkClipboard();
+              }}
+              onPickBackground={() => void pickBackground()}
+              onClearBackground={clearCustomBackground}
+            />
+          </SwipeBackContainer>
         </ScreenOverlay>
       ) : null}
 
       {galleryOpen ? (
         <ScreenOverlay>
-          <GalleryScreen
-            items={model.items}
-            backgroundUri={backgroundUri}
+          <SwipeBackContainer
             onBack={() => {
               setGalleryOpen(false);
               void model.checkClipboard();
             }}
-            onOpenViewer={(index) => setViewerIndex(index)}
-          />
+          >
+            <GalleryScreen
+              items={model.items}
+              backgroundUri={backgroundUri}
+              onBack={() => {
+                setGalleryOpen(false);
+                void model.checkClipboard();
+              }}
+              onOpenViewer={(index) => setViewerIndex(index)}
+            />
+          </SwipeBackContainer>
         </ScreenOverlay>
       ) : null}
 

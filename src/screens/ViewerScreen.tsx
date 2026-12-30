@@ -18,6 +18,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageHeaders } from '../core/http';
 import type { ImageItem } from '../useHomeModel';
 
@@ -29,6 +30,7 @@ type Props = {
 
 export function ViewerScreen({ items, startIndex, onClose }: Props) {
   const { width } = Dimensions.get('window');
+  const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(Math.max(0, Math.min(startIndex, items.length - 1)));
   const [zoomed, setZoomed] = useState(false);
 
@@ -71,7 +73,7 @@ export function ViewerScreen({ items, startIndex, onClose }: Props) {
           )}
         />
 
-        <View style={styles.chrome} pointerEvents="box-none">
+        <View style={[styles.chrome, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
           <Pressable onPress={onClose} hitSlop={12} style={styles.closeButton}>
             <Text style={styles.closeIcon}>✕</Text>
           </Pressable>
@@ -214,7 +216,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 52,
   },
   closeButton: {
     width: 40,
