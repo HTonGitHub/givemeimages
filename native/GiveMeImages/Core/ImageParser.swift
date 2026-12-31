@@ -23,6 +23,8 @@ enum ImageParser {
     private static let xhsTraceIdPattern = RegexPattern(#""traceId"\s*:\s*"((?:[^"\\]|\\.)*)""#)
     private static let xhsWidthPattern = RegexPattern(#""width"\s*:\s*(\d+)"#)
     private static let xhsHeightPattern = RegexPattern(#""height"\s*:\s*(\d+)"#)
+    /// 新版笔记页的图片地址直接放在 "url" 字段里（sns-webpic 域名）。
+    private static let xhsDirectUrlPattern = RegexPattern(#""url"\s*:\s*"((?:[^"\\]|\\.)*)""#)
 
     private static let srcKeys = [
         "data-src", "data-original", "data-lazy-src", "data-echo",
@@ -164,6 +166,11 @@ enum ImageParser {
                 if isTooSmall(width: width, height: height, filterSmall: filterSmall, minImageSize: minImageSize) { continue }
                 let fileId = decodeXhsImageId(xhsFileIdPattern.firstGroups(object).flatMap { $0.count > 1 ? $0[1] : nil })
                 let traceId = decodeXhsImageId(xhsTraceIdPattern.firstGroups(object).flatMap { $0.count > 1 ? $0[1] : nil })
+                if let direct = xhsDirectUrlPattern.firstGroups(object).flatMap({ $0.count > 1 ? $0[1] : nil }),
+                   let normalized = normalizeXhsDirect(direct) {
+                    results.insert(normalized)
+                    continue
+                }
                 guard let imageId = fileId ?? traceId else { continue }
                 results.insert("https://ci.xiaohongshu.com/\(imageId)")
             }
@@ -182,8 +189,18 @@ enum ImageParser {
         return id
     }
 
-    // MARK: - HTML 解析
+    /// 还原 \u002F 转义并把 http 升级为 https，保留 !h5_1080jpg 这类尺寸后缀。
+    private static func normalizeXhsDirect(_ raw: String) -> String? {
+        var value = decodeEscapes(raw).replacingOccurrences(of: "\\/", with: "/")
+        value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.hasPrefix("http") else { return nil }
+        if value.hasPrefix("http://") {
+            value = "https://" + String(value.dropFirst("http://".count))
+        }
+        return value.contains("xhscdn") ? value : nil
+    }
 
+    // MARK: - HTML 解析
     private static func extractFromHTML(
         _ fragment: String,
         filterSmall: Bool,

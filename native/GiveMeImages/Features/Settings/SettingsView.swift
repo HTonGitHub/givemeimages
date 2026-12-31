@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var backgroundError: String?
     @State private var showDiagnostics = false
     @State private var cropSource: CropSource?
+    @State private var backOffset: CGFloat = 0
     @ObservedObject private var diagnostics = DiagnosticsStore.shared
 
     private var colorSlots: [UInt32] {
@@ -47,6 +48,7 @@ struct SettingsView: View {
                 }
             }
         .background(AppBackground())
+        .offset(x: backOffset)
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .onChange(of: pickerItem) { item in
@@ -64,19 +66,32 @@ struct SettingsView: View {
             )
         }
         .overlay(alignment: .leading) {
-            // 左边缘右滑返回
+            // 左边缘右滑返回：页面跟手位移，松手按位移/速度决定回位或退出
             Color.clear
                 .frame(width: 24)
                 .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 8)
-                        .onEnded { value in
-                            if value.translation.width > 70 || value.predictedEndTranslation.width > 180 {
-                                dismiss()
-                            }
-                        }
-                )
+                .gesture(backSwipe)
         }
+    }
+
+    private var backSwipe: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                backOffset = max(0, value.translation.width)
+            }
+            .onEnded { value in
+                let width = UIScreen.main.bounds.width
+                let shouldClose = backOffset > width * 0.32
+                    || value.predictedEndTranslation.width > width * 0.6
+                if shouldClose {
+                    withAnimation(.easeOut(duration: 0.2)) { backOffset = width }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { dismiss() }
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                        backOffset = 0
+                    }
+                }
+            }
     }
 
     private var diagnosticsSheet: some View {

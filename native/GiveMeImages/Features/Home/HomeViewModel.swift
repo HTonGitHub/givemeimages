@@ -166,19 +166,36 @@ final class HomeViewModel: ObservableObject {
                     }
                 }
 
-                // 小红书笔记页会给移动 UA 返回“打开 App 查看”的降级页，换桌面 UA 再要一次
-                if outcome.urls.isEmpty, HttpClient.isXiaohongshu(first.finalURL),
-                   let desktop = try? await HttpClient.fetch(first.finalURL, userAgent: HttpClient.uaDesktop) {
-                    let retry = await Self.parseOffMain(
-                        desktop.text,
-                        base: desktop.finalURL,
-                        filterSmall: filterSmall,
-                        minImageSize: minImageSize
-                    )
-                    if !retry.urls.isEmpty {
-                        outcome = retry
-                        outcome.branch += "（桌面UA命中）"
-                        log.bytes = desktop.bytes
+                // 小红书的分享链带 app_platform / track_code 等参数时只会返回降级壳页（约 60KB），
+                // 去掉跟踪参数只保留 xsec_token 后才是带 imageList 的真实笔记页
+                if outcome.urls.isEmpty, HttpClient.isXiaohongshu(first.finalURL) {
+                    let clean = Self.cleanXhsURL(first.finalURL) ?? first.finalURL
+                    if clean != first.finalURL, let cleanFetch = try? await HttpClient.fetch(clean) {
+                        let retry = await Self.parseOffMain(
+                            cleanFetch.text,
+                            base: cleanFetch.finalURL,
+                            filterSmall: filterSmall,
+                            minImageSize: minImageSize
+                        )
+                        if !retry.urls.isEmpty {
+                            outcome = retry
+                            outcome.branch += "（清理分享参数命中）"
+                            log.bytes = cleanFetch.bytes
+                        }
+                    }
+                    if outcome.urls.isEmpty,
+                       let desktop = try? await HttpClient.fetch(clean, userAgent: HttpClient.uaDesktop) {
+                        let retry = await Self.parseOffMain(
+                            desktop.text,
+                            base: desktop.finalURL,
+                            filterSmall: filterSmall,
+                            minImageSize: minImageSize
+                        )
+                        if !retry.urls.isEmpty {
+                            outcome = retry
+                            outcome.branch += "（桌面UA命中）"
+                            log.bytes = desktop.bytes
+                        }
                     }
                 }
 
@@ -269,6 +286,20 @@ final class HomeViewModel: ObservableObject {
         crawlTask?.cancel()
         crawlTask = nil
         isCollecting = false
+    }
+
+    /// 小红书笔记地址清洗：只保留笔记 id 与 xsec_token，去掉分享跟踪参数。
+    nonisolated private static func cleanXhsURL(_ raw: String) -> String? {
+        guard var components = URLComponents(string: raw) else { return nil }
+        let parts = components.path.split(separator: "/").map(String.init)
+        guard parts.count >= 3, let id = parts.last, !id.isEmpty, id.count > 10 else { return nil }
+        components.host = "www.xiaohongshu.com"
+        components.path = "/discovery/item/\(id)"
+        let keep = (components.queryItems ?? []).filter {
+            $0.name == "xsec_token" || $0.name == "xsec_source"
+        }
+        components.queryItems = keep.isEmpty ? nil : keep
+        return components.url?.absoluteString
     }
 
     /// 从 meta refresh 或 location 跳转里取出真实地址（HTTP 层跟不到这种跳转）。
