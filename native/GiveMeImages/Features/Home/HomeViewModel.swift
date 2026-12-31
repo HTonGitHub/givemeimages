@@ -30,6 +30,12 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
+    /// 输入框里是否已有可识别的链接，用于标题与提示切换。
+    var hasLink: Bool {
+        LinkCleaner.supportedURL(in: linkText) != nil
+            || LinkCleaner.normalizeCrawlURL(linkText) != nil
+    }
+
     // MARK: - 剪贴板
 
     /// iOS 读取剪贴板会弹一次系统“允许粘贴”提示，因此只在前台首次进入时读一次。

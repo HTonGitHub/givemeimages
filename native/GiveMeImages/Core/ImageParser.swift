@@ -153,7 +153,8 @@ enum ImageParser {
         filterSmall: Bool,
         minImageSize: Int
     ) -> [String] {
-        var results = Set<String>()
+        var results: [String] = []
+        var seenIds = Set<String>()
         for match in xhsImageListPattern.allMatches(html) {
             guard let bracket = html[bracket: "[", after: match.range.upperBound] else { continue }
             guard let end = scanBalancedArrayEnd(html, from: bracket) else { continue }
@@ -164,18 +165,28 @@ enum ImageParser {
                 let width = xhsWidthPattern.firstGroups(object).flatMap { Int($0[1]) } ?? 0
                 let height = xhsHeightPattern.firstGroups(object).flatMap { Int($0[1]) } ?? 0
                 if isTooSmall(width: width, height: height, filterSmall: filterSmall, minImageSize: minImageSize) { continue }
-                let fileId = decodeXhsImageId(xhsFileIdPattern.firstGroups(object).flatMap { $0.count > 1 ? $0[1] : nil })
-                let traceId = decodeXhsImageId(xhsTraceIdPattern.firstGroups(object).flatMap { $0.count > 1 ? $0[1] : nil })
-                if let direct = xhsDirectUrlPattern.firstGroups(object).flatMap({ $0.count > 1 ? $0[1] : nil }),
-                   let normalized = normalizeXhsDirect(direct) {
-                    results.insert(normalized)
+                // fileId 是稳定标识：用它拼原图地址，同时天然去重（同一张图会有 H5_DTL / H5_PRV 多个变体）
+                if let groups = xhsFileIdPattern.firstGroups(object), groups.count > 1,
+                   let fileId = decodeXhsImageId(groups[1]) {
+                    guard seenIds.insert(fileId).inserted else { continue }
+                    results.append("https://ci.xiaohongshu.com/\(fileId)")
                     continue
                 }
-                guard let imageId = fileId ?? traceId else { continue }
-                results.insert("https://ci.xiaohongshu.com/\(imageId)")
+                if let direct = xhsDirectUrlPattern.firstGroups(object).flatMap({ $0.count > 1 ? $0[1] : nil }),
+                   let normalized = normalizeXhsDirect(direct) {
+                    if let id = xhsIdFromURL(normalized), !seenIds.insert(id).inserted { continue }
+                    results.append(normalized)
+                }
             }
         }
-        return Array(results)
+        return results
+    }
+
+    /// 从 webpic 地址里取出图片 id 用于去重。
+    private static func xhsIdFromURL(_ url: String) -> String? {
+        let path = url.split(separator: "?").first.map(String.init) ?? url
+        guard let last = path.split(separator: "/").last.map(String.init), !last.isEmpty else { return nil }
+        return last.split(separator: "!").first.map(String.init)
     }
 
     private static func decodeXhsImageId(_ value: String?) -> String? {

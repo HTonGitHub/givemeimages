@@ -6,13 +6,14 @@ struct SettingsView: View {
     @EnvironmentObject private var prefs: Prefs
     @EnvironmentObject private var backgrounds: BackgroundStore
     @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+
+    var onClose: () -> Void
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var backgroundError: String?
     @State private var showDiagnostics = false
     @State private var cropSource: CropSource?
-    @State private var backOffset: CGFloat = 0
+    @State private var dragY: CGFloat = 0
     @ObservedObject private var diagnostics = DiagnosticsStore.shared
 
     private var colorSlots: [UInt32] {
@@ -48,7 +49,7 @@ struct SettingsView: View {
                 }
             }
         .background(AppBackground())
-        .offset(x: backOffset)
+        .offset(y: max(0, dragY))
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .onChange(of: pickerItem) { item in
@@ -65,30 +66,32 @@ struct SettingsView: View {
                 onDone: { commitBackground($0) }
             )
         }
-        .overlay(alignment: .leading) {
-            // 左边缘右滑返回：页面跟手位移，松手按位移/速度决定回位或退出
+        .overlay(alignment: .top) {
+            // 顶部窄条下拖收起，避开返回按钮点击区域
             Color.clear
-                .frame(width: 24)
+                .frame(height: 20)
                 .contentShape(Rectangle())
-                .gesture(backSwipe)
+                .gesture(dismissDrag)
         }
     }
 
-    private var backSwipe: some Gesture {
-        DragGesture(minimumDistance: 4)
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 6)
             .onChanged { value in
-                backOffset = max(0, value.translation.width)
+                dragY = max(0, value.translation.height)
             }
             .onEnded { value in
-                let width = UIScreen.main.bounds.width
-                let shouldClose = backOffset > width * 0.32
-                    || value.predictedEndTranslation.width > width * 0.6
+                let height = UIScreen.main.bounds.height
+                let shouldClose = dragY > 130 || value.predictedEndTranslation.height > 300
                 if shouldClose {
-                    withAnimation(.easeOut(duration: 0.2)) { backOffset = width }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { dismiss() }
+                    withAnimation(.easeOut(duration: 0.2)) { dragY = height }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        onClose()
+                        dragY = 0
+                    }
                 } else {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                        backOffset = 0
+                        dragY = 0
                     }
                 }
             }
@@ -121,7 +124,7 @@ struct SettingsView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Button {
-                dismiss()
+                onClose()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))

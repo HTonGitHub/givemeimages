@@ -21,10 +21,21 @@ struct MainSceneView: View {
     private let morphDuration: Double = 0.4
 
     var body: some View {
-        GeometryReader { proxy in
-            scene(size: proxy.size)
-                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-                .background(AppBackground())
+        ZStack {
+            GeometryReader { proxy in
+                scene(size: proxy.size)
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                    .background(AppBackground())
+            }
+
+            if showSettings {
+                SettingsView(onClose: {
+                    withAnimation(.easeInOut(duration: 0.28)) { showSettings = false }
+                })
+                .environment(\.theme, prefs.theme)
+                .transition(.move(edge: .bottom))
+                .zIndex(2)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
@@ -39,12 +50,6 @@ struct MainSceneView: View {
         }
         .onChange(of: model.preview != nil) { hasPreview in
             if hasPreview { starTrigger += 1 }
-        }
-        .fullScreenCover(isPresented: $showSettings) {
-            SettingsView()
-                .environmentObject(prefs)
-                .environmentObject(BackgroundStore.shared)
-                .environment(\.theme, prefs.theme)
         }
     }
 
@@ -181,7 +186,7 @@ struct MainSceneView: View {
     // MARK: - 起始态内容
 
     private var titleLine: some View {
-        Text(model.detectedHint ? "检测到新链接！" : "\(model.greeting)！想要什么图片？")
+        Text(detected ? "检测到新链接！" : "\(model.greeting)！想要什么图片？")
             .font(.system(size: 26, weight: .bold))
             .foregroundStyle(theme.textPrimary)
             .multilineTextAlignment(.center)
@@ -204,10 +209,15 @@ struct MainSceneView: View {
     }
 
     private var promptLine: some View {
-        Text(model.detectedHint ? "点击「开始」获取图片" : "复制公众号文章链接，回到本应用即可自动采集")
-            .font(.system(size: 12, weight: model.detectedHint ? .semibold : .regular))
-            .foregroundStyle(model.detectedHint ? theme.accent : theme.textSecondary)
+        Text(detected ? "点击「开始」获取图片" : "复制公众号文章链接，回到本应用即可自动采集")
+            .font(.system(size: 12, weight: detected ? .semibold : .regular))
+            .foregroundStyle(detected ? theme.accent : theme.textSecondary)
             .multilineTextAlignment(.center)
+    }
+
+    /// 输入框里有可识别链接时，标题与提示切到"检测到新链接"状态。
+    private var detected: Bool {
+        model.detectedHint || model.hasLink
     }
 
     private func diagnosticCard(message: String, width: CGFloat) -> some View {
@@ -272,7 +282,11 @@ struct MainSceneView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(theme.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Capsule().fill(theme.accentSoft))
+                    .background(
+                        Capsule()
+                            .fill(theme.accent.opacity(0.14))
+                            .overlay(Capsule().stroke(theme.accent.opacity(0.45), lineWidth: 1))
+                    )
             }
             .frame(width: pasteFrame.width, height: pasteFrame.height)
             .offset(x: pasteFrame.minX + edgeDrag, y: pasteFrame.minY)
@@ -300,7 +314,7 @@ struct MainSceneView: View {
     private var settingsButton: some View {
         Button {
             fieldFocused = false
-            showSettings = true
+            withAnimation(.easeInOut(duration: 0.3)) { showSettings = true }
         } label: {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 19, weight: .medium))

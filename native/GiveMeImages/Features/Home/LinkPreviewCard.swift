@@ -9,13 +9,21 @@ struct LinkPreviewCard: View {
     @Environment(\.theme) private var theme
 
     private var titleText: String {
-        if let preview, !preview.title.isEmpty { return preview.title }
-        return isLoading ? "正在读取链接内容…" : "链接内容"
+        if let preview, !preview.title.isEmpty,
+           preview.title != sourceName,
+           preview.title != "小红书",
+           preview.title != "微信公众号" {
+            return preview.title
+        }
+        if let preview, !preview.description.isEmpty {
+            return String(preview.description.prefix(40))
+        }
+        return isLoading ? "正在读取链接内容…" : "已识别链接"
     }
 
-    private var descriptionText: String {
-        guard let preview else { return " " }
-        return preview.description.isEmpty ? " " : preview.description
+    private var descriptionText: String? {
+        guard let preview, !preview.description.isEmpty else { return nil }
+        return preview.description
     }
 
     private var sourceIcon: String {
@@ -25,65 +33,64 @@ struct LinkPreviewCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                thumbnail
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(titleText)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+        HStack(alignment: .center, spacing: 12) {
+            thumbnail
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(titleText)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                if let descriptionText {
                     Text(descriptionText)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundStyle(theme.textSecondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .multilineTextAlignment(.leading)
                 }
-                Spacer(minLength: 0)
-            }
 
-            Rectangle()
-                .fill(theme.divider)
-                .frame(height: 1)
-
-            HStack(spacing: 6) {
-                Image(systemName: sourceIcon)
-                    .font(.system(size: 11, weight: .semibold))
-                Text(sourceName.isEmpty ? "未知来源" : sourceName)
-                    .font(.system(size: 12, weight: .medium))
-                Spacer(minLength: 0)
-                if isLoading {
-                    ProgressView()
-                        .scaleEffect(0.7)
+                HStack(spacing: 5) {
+                    Image(systemName: sourceIcon)
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(sourceName.isEmpty ? "未知来源" : sourceName)
+                        .font(.system(size: 11, weight: .medium))
+                    if isLoading {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                    }
+                    Spacer(minLength: 0)
                 }
+                .foregroundStyle(theme.textSecondary)
             }
-            .foregroundStyle(theme.textSecondary)
+
+            Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(theme.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(theme.divider, lineWidth: 1)
         )
     }
 
     private var thumbnail: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(theme.isDark ? Color(rgb: 0x454545) : Color(rgb: 0xEFEFF2))
             if let url = preview?.thumbnailURL, !url.isEmpty {
-                RemoteImageView(url: url, maxPixel: 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                RemoteImageView(url: url, maxPixel: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else {
                 Image(systemName: "photo")
-                    .font(.system(size: 20))
+                    .font(.system(size: 18))
                     .foregroundStyle(theme.textSecondary)
             }
         }
-        .frame(width: 68, height: 68)
+        .frame(width: 56, height: 56)
     }
 }
