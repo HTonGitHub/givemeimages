@@ -166,6 +166,22 @@ final class HomeViewModel: ObservableObject {
                     }
                 }
 
+                // 小红书笔记页会给移动 UA 返回“打开 App 查看”的降级页，换桌面 UA 再要一次
+                if outcome.urls.isEmpty, HttpClient.isXiaohongshu(first.finalURL),
+                   let desktop = try? await HttpClient.fetch(first.finalURL, userAgent: HttpClient.uaDesktop) {
+                    let retry = await Self.parseOffMain(
+                        desktop.text,
+                        base: desktop.finalURL,
+                        filterSmall: filterSmall,
+                        minImageSize: minImageSize
+                    )
+                    if !retry.urls.isEmpty {
+                        outcome = retry
+                        outcome.branch += "（桌面UA命中）"
+                        log.bytes = desktop.bytes
+                    }
+                }
+
                 guard !Task.isCancelled, let self else { return }
 
                 var seen = Set<String>()

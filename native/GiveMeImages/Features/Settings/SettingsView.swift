@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var backgroundError: String?
     @State private var showDiagnostics = false
+    @State private var cropSource: CropSource?
     @ObservedObject private var diagnostics = DiagnosticsStore.shared
 
     private var colorSlots: [UInt32] {
@@ -54,6 +55,27 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showDiagnostics) {
             diagnosticsSheet
+        }
+        .fullScreenCover(item: $cropSource) { source in
+            BackgroundCropView(
+                image: source.image,
+                onCancel: { cropSource = nil },
+                onDone: { commitBackground($0) }
+            )
+        }
+        .overlay(alignment: .leading) {
+            // 左边缘右滑返回
+            Color.clear
+                .frame(width: 24)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .onEnded { value in
+                            if value.translation.width > 70 || value.predictedEndTranslation.width > 180 {
+                                dismiss()
+                            }
+                        }
+                )
         }
     }
 
@@ -336,12 +358,20 @@ struct SettingsView: View {
             backgroundError = "图片读取失败，请换一张试试"
             return
         }
-        let screen = UIScreen.main.bounds.size
-        let cropped = image.centerCropped(to: screen)
-        backgrounds.save(cropped)
-        prefs.backgroundEnabled = true
+        cropSource = CropSource(image: image)
         backgroundError = nil
     }
+
+    private func commitBackground(_ image: UIImage) {
+        backgrounds.save(image)
+        prefs.backgroundEnabled = true
+        cropSource = nil
+    }
+}
+
+struct CropSource: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }
 
 extension UIImage {

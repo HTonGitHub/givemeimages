@@ -55,10 +55,13 @@ enum HttpClient {
         let bytes: Int
     }
 
-    static func fetch(_ urlString: String, referer: String? = nil) async throws -> FetchResult {
+    static func fetch(_ urlString: String, referer: String? = nil, userAgent: String? = nil) async throws -> FetchResult {
         guard let url = URL(string: urlString) else { throw CrawlError.invalidURL }
         var request = URLRequest(url: url)
-        request.setValue(isXiaohongshu(urlString) ? uaMobile : uaDesktop, forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            userAgent ?? (isXiaohongshu(urlString) ? uaMobile : uaDesktop),
+            forHTTPHeaderField: "User-Agent"
+        )
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
         let (data, response) = try await session.data(for: request)
@@ -78,8 +81,13 @@ enum HttpClient {
     static func imageData(_ urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else { throw CrawlError.invalidURL }
         var request = URLRequest(url: url)
-        request.setValue(uaDesktop, forHTTPHeaderField: "User-Agent")
-        request.setValue(refererWechat, forHTTPHeaderField: "Referer")
+        let isXhsImage = isXiaohongshu(urlString) || urlString.contains("xhscdn")
+        request.setValue(isXhsImage ? uaMobile : uaDesktop, forHTTPHeaderField: "User-Agent")
+        if urlString.contains("qpic.cn") || urlString.contains("mmbiz") {
+            request.setValue(refererWechat, forHTTPHeaderField: "Referer")
+        } else if isXhsImage {
+            request.setValue("https://www.xiaohongshu.com/", forHTTPHeaderField: "Referer")
+        }
         let (data, response) = try await imageSession.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw CrawlError.http(http.statusCode)

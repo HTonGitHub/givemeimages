@@ -59,7 +59,7 @@ struct MainSceneView: View {
         let startW: CGFloat = 76
 
         // 起始态：输入框居中偏下，两个按钮在其下方一行
-        let fieldIdle = CGRect(x: 24, y: size.height * 0.52, width: size.width - 48, height: 60)
+        let fieldIdle = CGRect(x: 24, y: size.height * 0.52, width: size.width - 48, height: 64)
         let pasteIdle = CGRect(
             x: (size.width - 224) / 2,
             y: fieldIdle.maxY + 18,
@@ -243,7 +243,7 @@ struct MainSceneView: View {
             isActive ? "输入新连接以获取新的图片" : "粘贴或输入文章链接",
             text: $model.linkText
         )
-        .font(.system(size: 14))
+        .font(.system(size: 15))
         .foregroundStyle(theme.textPrimary)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
